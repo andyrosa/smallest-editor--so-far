@@ -14,7 +14,8 @@
  * address in the code is written as IB + (label - base), which the assembler
  * resolves, so the object has no relocations.
  *
- * Registers in _Entry: edi = the frame on the stack; esi = the text buffer;
+ * Registers in _Entry: edi = the frame on the stack; esi = the text buffer,
+ * then the MSG in the message loop;
  * ebx = the address of the SendMessageA import slot; ebp = the window. All hold their values across calls.
  * wndproc gets the frame from the variable frame and sets the others itself.
  */
@@ -32,12 +33,16 @@
 
     /* The frame, at edi. It lies 1 MB below the stack top, in pages that
      * nothing touched before _Entry, so it starts as zeros: the OPENFILENAMEA
-     * needs only three fields set, and the path starts empty. */
-    OFN     = 28            /* after the MSG at 0: OPENFILENAMEA, 76 bytes */
-    COUNT   = 104           /* the bytes read or written */
-    PATH    = 108           /* the path, 256 bytes */
-    BUF     = 364           /* the text */
-    FRAME   = BUF + ((BUFSIZE + 15) & -16)
+     * needs only three fields set. The path is at the other end of the
+     * frame, near the stack top, so we set its first byte explicitly. */
+    /* Putting OPENFILENAMEA first lets both dialogs take edi directly.
+     * The text buffer starts within a signed byte of edi in both procedures. */
+    OFN     = 0             /* OPENFILENAMEA, 76 bytes */
+    COUNT   = OFN + 76      /* the bytes read or written */
+    MSG     = COUNT + 4     /* MSG, 28 bytes */
+    BUF     = MSG + 28      /* the text */
+    PATH    = BUF + ((BUFSIZE + 15) & -16)
+    FRAME   = PATH + 256    /* the path, 256 bytes */
 
     /* Center calls on the most frequent import. Other slots fit in disp8. */
     .macro API name
@@ -147,25 +152,14 @@ _Entry:
     leal BUF(%edi),%esi
     movb $76,OFN(%edi)              /* lStructSize */
     leal PATH(%edi),%eax
+    movb $0,(%eax)
     movl %eax,OFN+28(%edi)          /* lpstrFile */
     movb $1,OFN+33(%edi)            /* nMaxFile = 256 */
 open:
-    leal OFN(%edi),%eax
-    pushl %eax
+    pushl %edi
     API GetOpenFileNameA
     testl %eax,%eax
-    jnz opened
-
-exit:
-    pushl $0                        /* exit code 0 */
-    API ExitProcess                 /* a return would end only this thread,
-                                     * and the file selector leaves other
-                                     * threads running (8 seen on Windows 11
-                                     * 26200, 2026-10-30) */
-
-toobig:
-    movl $IB + toolarge - base,OFN+48(%edi) /* lpstrTitle */
-    jmp open                        /* choose again; Cancel ends */
+    jz exit
 
 opened:
     xorl %eax,%eax
@@ -192,7 +186,12 @@ opened:
     API CloseHandle                 /* the file is free for saving */
     movl COUNT(%edi),%eax
     cmpl $BUFSIZE,%eax              /* a full buffer: the file is larger */
-    je toobig
+    jne terminate_text
+toobig:
+    movl $IB + toolarge - base,OFN+48(%edi) /* lpstrTitle */
+    jmp open                        /* choose again; Cancel ends */
+
+terminate_text:
     movb $0,(%esi,%eax)             /* the text ends in 0 */
 
     /* The desktop as hWndParent: with 0 there, the control never scrolls
@@ -244,18 +243,19 @@ opened:
     API SendMessageA
 
 
+    leal MSG(%edi),%esi             /* WM_SETTEXT has copied the text. */
 loop:
     xorl %eax,%eax
     pushl %eax
     pushl %eax
     pushl %ebp                      /* -1 once the window is destroyed */
-    pushl %edi
+    pushl %esi
     API GetMessageA
     incl %eax                       /* nothing posts WM_QUIT, so 0 never comes */
     jz exit
-    pushl %edi
+    pushl %esi
     API TranslateMessage
-    pushl %edi
+    pushl %esi
     API DispatchMessageA
     jmp loop
 
@@ -266,18 +266,53 @@ loop:
  * which then waits forever for a window that no longer exists (the process
  * kept running with no windows, Windows 11 26200, 2026-11-02). */
 wndproc:
-    cmpl $0x10,8(%esp)              /* WM_CLOSE */
-    je closing
-    popl %eax                       /* the return address */
-    pushl IB + oldproc - base       /* CallWindowProcA's first argument */
-    pushl %eax
-    jmp *(IB + CallWindowProcA - base)
-closing:
+    /* pushal puts the saved EAX at 28 and the return address at 32.
+     * Updating that EAX slot preserves the EDIT result across EM_SCROLLCARET. */
+    saved_eax = 28
+    window_arg = 36
+    message_arg = 40
+    wparam_arg = 44
+    lparam_arg = 48
+
     pushal
+    movl %esp,%esi
     movl $IB + SendMessageA - base,%ebx
+    movl window_arg(%esi),%ebp
+    cmpl $0x10,message_arg(%esi)    /* WM_CLOSE */
+    je closing
+
+    pushl lparam_arg(%esi)
+    pushl wparam_arg(%esi)
+    pushl message_arg(%esi)
+    pushl %ebp
+    pushl oldproc_offset(%ebx)      /* CallWindowProcA's first argument */
+    API CallWindowProcA
+    movl %eax,saved_eax(%esi)
+    cmpl $5,message_arg(%esi)       /* WM_SIZE */
+    jne return_result
+
+    /* The control must update its formatting rectangle before scrolling. */
+    xorl %eax,%eax
+    pushl %eax
+    pushl %eax
+    movb $0xB7,%al                  /* EM_SCROLLCARET */
+    pushl %eax
+    pushl %ebp
+    API SendMessageA
+
+return_result:
+    popal
+    ret $16
+
+exit:
+    pushl $0                        /* exit code 0 */
+    API ExitProcess                 /* a return would end only this thread,
+                                     * and the file selector leaves other
+                                     * threads running (8 seen on Windows 11
+                                     * 26200, 2026-10-30) */
+
+closing:
     movl frame_offset(%ebx),%edi
-    movl OFN+4(%edi),%ebp
-    leal BUF(%edi),%esi
     xorl %eax,%eax
     pushl %eax
     pushl %eax
@@ -297,6 +332,8 @@ closing:
     cmpl $6,%eax                    /* IDYES: save */
     jne keep_editing
 save:
+    leal BUF(%edi),%esi             /* A retry needs the buffer again because
+                                     * esi holds the result of WriteFile. */
     pushl %esi
     pushl $BUFSIZE
     pushl $13                       /* WM_GETTEXT */
@@ -324,15 +361,13 @@ save:
     pushl %esi
     pushl %eax
     API WriteFile
-    xchgl %eax,(%esp)               /* WriteFile's result for the handle */
-    pushl %eax
+    xchgl %eax,%esi                 /* CloseHandle preserves WriteFile's result
+                                     * in esi and takes the handle on the stack. */
     API CloseHandle
-    popl %eax
-    testl %eax,%eax
+    testl %esi,%esi
     jnz exit
 ask:
-    leal OFN(%edi),%eax
-    pushl %eax
+    pushl %edi
     API GetOpenFileNameA
     testl %eax,%eax
     jnz save                        /* save to the chosen path */

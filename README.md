@@ -13,7 +13,7 @@ The goal is the **smallest possible Windows text editor**, measured by the size 
 ## Requirements
 
 - **R1.** The editor must load and save any user-selected text file of 1 MiB or less.
-- **R2.** Support typing, arrow keys, Backspace, and Delete in a window.
+- **R2.** In a window, the user must be able to read any part of the file and move the caret to any position without changing the text. The user must be able to insert and delete characters and line breaks at the caret. The editor must keep the caret and nearby text visible as the user navigates, edits, or resizes the window.
 - **R3.** Run on stock 64-bit Windows 11 with no installation required.
 
 ## Use
