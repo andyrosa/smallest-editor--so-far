@@ -18,13 +18,20 @@ The goal is the **smallest possible Windows text editor**, measured by the size 
 
 ## Use
 
-Run `smallest-editor--so-far.exe`. Choose an existing file or type a new name.
+| # | Editor | Load | Create a file | Save | Exit |
+| --- | --- | --- | --- | --- | --- |
+| 268 | `smallest-editor--so-far.exe` | Choose a file at startup. | Type a new path in the startup picker. | Close the window and choose Yes. | Close the window and choose No to discard edits. |
+| 269 | `console-editor-without-controls.exe` | Pass one existing file path as its argument. | Create an empty file externally first. | Press F2 to save and exit. | Close its console window to discard edits. |
+| 270 | `window-editor-without-controls.exe` | Pass one existing file path as its argument. | Create an empty file externally first. | Press F2 to save and exit. | Close the window to discard edits. |
+| 271 | `WinUIEditor.exe` | Click Open. | Type in the blank editor, then click Save and choose a path. | Click Save to keep editing. | Close the window and choose Save, Discard, or Cancel when prompted. |
 
-Closing an edited file prompts **Save changes?** Choose **Yes** to save or **No** to discard. If saving fails, choose another path or cancel to keep editing. An unchanged file closes silently.
+272. The console and window editors support Left, Right, Backspace, Enter, and Tab, wrap text, treat CRLF as one editing step, and edit individual bytes without Unicode decoding or selection/clipboard commands.
+
+273. WinUIEditor wraps text, preserves the loaded encoding, saves new files as UTF-8, and converts edited mixed line endings to the file's first line-ending style.
 
 ## Build and test
 
-Windows handles editing through one built-in `EDIT` control.
+Windows handles editing in `smallest-editor--so-far.exe` through one built-in `EDIT` control.
 
 Install LLVM MinGW to get `clang` on your `PATH`.
 
