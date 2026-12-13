@@ -18,12 +18,12 @@ The goal is the **smallest possible Windows text editor**, measured by the size 
 
 ## Use
 
-| # | Editor | Load | Create a file | Save | Exit |
-| --- | --- | --- | --- | --- | --- |
-| 268 | `smallest-editor--so-far.exe` | Choose a file at startup. | Type a new path in the startup picker. | Close the window and choose Yes. | Close the window and choose No to discard edits. |
-| 269 | `console-editor-without-controls.exe` | Pass one existing file path as its argument. | Create an empty file externally first. | Press F2 to save and exit. | Close its console window to discard edits. |
-| 270 | `window-editor-without-controls.exe` | Pass one existing file path as its argument. | Create an empty file externally first. | Press F2 to save and exit. | Close the window to discard edits. |
-| 271 | `WinUIEditor.exe` | Click Open. | Type in the blank editor, then click Save and choose a path. | Click Save to keep editing. | Close the window and choose Save, Discard, or Cancel when prompted. |
+| Editor | Size (bytes) | Load | Create a file | Save | Exit |
+| --- | ---: | --- | --- | --- | --- |
+| `smallest-editor--so-far.exe` | 1,008 | Choose a file at startup. | Type a new path in the startup picker. | Close the window and choose Yes. | Close the window and choose No to discard edits. |
+| `console-editor-without-controls.exe` | 5,120 | Pass one existing file path as its argument. | Create an empty file externally first. | Press F2 to save and exit. | Close its console window to discard edits. |
+| `window-editor-without-controls.exe` | 6,144 | Pass one existing file path as its argument. | Create an empty file externally first. | Press F2 to save and exit. | Close the window to discard edits. |
+| `WinUIEditor.exe` | 55,076,973 | Click Open. | Type in the blank editor, then click Save and choose a path. | Click Save to keep editing. | Close the window and choose Save, Discard, or Cancel when prompted. |
 
 272. The console and window editors support Left, Right, Backspace, Enter, and Tab, wrap text, treat CRLF as one editing step, and edit individual bytes without Unicode decoding or selection/clipboard commands.
 
